@@ -25,8 +25,9 @@ variable "snowflake_iam_user_arn" {
   default = ""
 }
 variable "snowflake_external_id" {
-  type    = string
-  default = ""
+  type      = string
+  sensitive = true # keeps it out of the public run logs
+  default   = ""
 }
 variable "pipe_queue_arn" {
   type    = string

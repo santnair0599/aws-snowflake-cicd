@@ -117,5 +117,11 @@ resource "snowflake_grant_privileges_to_account_role" "future_views" {
   }
 }
 
-output "iam_user_arn" { value = snowflake_storage_integration_aws.s3.describe_output[0].iam_user_arn }
-output "external_id" { value = snowflake_storage_integration_aws.s3.describe_output[0].external_id }
+output "iam_user_arn" {
+  value     = snowflake_storage_integration_aws.s3.describe_output[0].iam_user_arn
+  sensitive = true
+}
+output "external_id" {
+  value     = snowflake_storage_integration_aws.s3.describe_output[0].external_id
+  sensitive = true
+}

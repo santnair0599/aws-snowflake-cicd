@@ -1,0 +1,28 @@
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  dev:
+    needs: checks
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: dev }
+    secrets: inherit
+  test:
+    needs: dev
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: test }
+    secrets: inherit
+  prod:
+    needs: test
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: prod }
+    secrets: inherit

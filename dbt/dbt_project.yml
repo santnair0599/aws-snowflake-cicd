@@ -1,0 +1,9 @@
+name: orders
+version: "1.0"
+profile: orders
+model-paths: ["models"]
+macro-paths: ["macros"]
+models:
+  orders:
+    staging: { +schema: STAGING, +materialized: view }
+    marts: { +schema: MARTS, +materialized: view }

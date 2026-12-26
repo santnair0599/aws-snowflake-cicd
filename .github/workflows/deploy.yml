@@ -1,0 +1,49 @@
+name: deploy-one-environment
+on:
+  workflow_call:
+    inputs:
+      environment: { required: true, type: string }
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}   # test and prod wait here for approval
+    concurrency: deploy-${{ inputs.environment }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      SNOWFLAKE_ORGANIZATION_NAME: ${{ vars.SNOWFLAKE_ORGANIZATION_NAME }}
+      SNOWFLAKE_ACCOUNT_NAME: ${{ vars.SNOWFLAKE_ACCOUNT_NAME }}
+      SNOWFLAKE_USER: GITHUB_DEPLOY
+      SNOWFLAKE_AUTHENTICATOR: SNOWFLAKE_JWT
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.15.5, terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: pip install -q -r requirements.txt
+      - name: Deploy infrastructure and Snowflake objects
+        run: bash scripts/deploy.sh ${{ inputs.environment }}
+      - name: dbt build (models and data tests)
+        env:
+          DBT_DATABASE: ${{ inputs.environment }}_ORDERS
+          DBT_WAREHOUSE: ${{ inputs.environment }}_ORDERS_WH
+        run: |
+          export DBT_DATABASE=${DBT_DATABASE^^} DBT_WAREHOUSE=${DBT_WAREHOUSE^^}
+          export SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/key.p8
+          (umask 077; printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$SNOWFLAKE_PRIVATE_KEY_PATH")
+          dbt build --project-dir dbt --profiles-dir dbt
+          rm -f "$SNOWFLAKE_PRIVATE_KEY_PATH"
+      - name: Smoke test
+        run: python scripts/smoke_test.py ${{ inputs.environment }}

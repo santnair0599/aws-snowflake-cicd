@@ -1,0 +1,38 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.15.5 }
+      - name: Python unit tests
+        run: |
+          pip install -q -r requirements.txt
+          pytest -q tests
+      - name: Terraform format and validate
+        run: |
+          terraform fmt -check -recursive
+          for d in aws aws/bootstrap snowflake/terraform; do
+            terraform -chdir=$d init -backend=false -input=false
+            terraform -chdir=$d validate
+          done
+      - name: dbt parse
+        env:
+          SNOWFLAKE_ORGANIZATION_NAME: x
+          SNOWFLAKE_ACCOUNT_NAME: x
+          SNOWFLAKE_USER: x
+          SNOWFLAKE_PRIVATE_KEY_PATH: x
+          DBT_DATABASE: DEV_ORDERS
+          DBT_WAREHOUSE: DEV_ORDERS_WH
+        run: dbt parse --project-dir dbt --profiles-dir dbt

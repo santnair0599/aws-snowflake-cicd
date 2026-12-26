@@ -35,13 +35,20 @@ terraform -chdir=snowflake/terraform plan -input=false -out=tfplan \
 terraform -chdir=snowflake/terraform apply -input=false tfplan
 echo "::endgroup::"
 
-echo "::group::3. Snowflake table, stage and pipe"
-python scripts/ingest_sql.py apply "$env" "$(out aws curated_bucket)"
+echo "::group::3. Let Snowflake assume the AWS role (trust policy)"
+apply_aws
 echo "::endgroup::"
 
-echo "::group::4. Connect S3 and Snowflake (trust policy and event notification)"
+echo "::group::4. Snowflake table, stage and pipe"
+for attempt in 1 2 3 4 5; do
+  sleep 15 # IAM changes take a few seconds to take effect
+  python scripts/ingest_sql.py apply "$env" "$(out aws curated_bucket)" && break
+  [ "$attempt" = 5 ] && exit 1
+done
+echo "::endgroup::"
+
+echo "::group::5. Tell S3 to notify Snowpipe (needs the pipe's queue)"
 apply_aws
-sleep 20 # IAM changes take a few seconds to take effect
 echo "::endgroup::"
 
 echo "LANDING_BUCKET=$(out aws landing_bucket)" >> "${GITHUB_ENV:-/dev/null}"
